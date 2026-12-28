@@ -26,6 +26,66 @@
   }
   function save() {
     try { localStorage.setItem(KEY, JSON.stringify({ name: st.name, cls: st.cls, a: st.a, g: st.g || {}, i: st.i })); } catch (e) {}
+    queueCloud();
+  }
+
+  /* ---------------- cloud save (Google Sheet via Apps Script) ---------------- */
+  const CLOUD = 'https://script.google.com/macros/s/AKfycby9n1oXWcQqfHNOy-hK2hqAJMBSLjp9G6KDfridkxj7yv1OOQlfvAZZafADhouNt8XK/exec';
+  let cloudTimer = null, cloudBusy = false, cloudAgain = false, cloudBadge = null;
+
+  function badge(text, ok) {
+    if (!cloudBadge) {
+      cloudBadge = document.createElement('div');
+      cloudBadge.id = 'cloudBadge';
+      cloudBadge.setAttribute('dir', 'rtl');
+      cloudBadge.style.cssText = 'position:fixed;bottom:14px;left:14px;z-index:9999;font:600 13px/1.4 "IBM Plex Sans Arabic",Tajawal,system-ui,sans-serif;padding:7px 13px;border-radius:999px;background:#ffffff;color:#0f3d2e;box-shadow:0 4px 16px rgba(15,61,46,.18);border:1px solid rgba(15,61,46,.12);opacity:0;transition:opacity .25s;pointer-events:none;';
+      document.body.appendChild(cloudBadge);
+    }
+    cloudBadge.textContent = text;
+    cloudBadge.style.borderColor = ok ? 'rgba(15,61,46,.18)' : 'rgba(180,60,40,.35)';
+    cloudBadge.style.color = ok ? '#0f3d2e' : '#8a2f1d';
+    cloudBadge.style.opacity = '1';
+    clearTimeout(cloudBadge._t);
+    cloudBadge._t = setTimeout(function () { cloudBadge.style.opacity = '0'; }, 2200);
+  }
+
+  function cloudPayload() {
+    return { name: st.name, cls: st.cls, answers: st.a || {}, guardian: st.g || {}, progress: (st.i || 0) + '/' + QS.length };
+  }
+
+  function cloudPush() {
+    if (demo || !st.name) return;
+    cloudAgain = true;
+    if (cloudBusy) return;
+    cloudBusy = true;
+    cloudAgain = false;
+    badge('جارٍ الحفظ في السحابة…', true);
+    fetch(CLOUD, { method: 'POST', body: JSON.stringify(cloudPayload()), redirect: 'follow' })
+      .then(function (r) { return r.json(); })
+      .then(function (d) { badge(d && d.ok ? 'محفوظ في السحابة ✓' : 'تعذّر الحفظ', !!(d && d.ok)); })
+      .catch(function () { badge('تعذّر الحفظ — تحقّق من الاتصال', false); })
+      .then(function () { cloudBusy = false; if (cloudAgain) cloudPush(); });
+  }
+
+  function queueCloud() {
+    if (demo || !st.name) return;
+    clearTimeout(cloudTimer);
+    cloudTimer = setTimeout(cloudPush, 800);
+  }
+
+  function cloudPull(name, cls) {
+    const u = CLOUD + '?name=' + encodeURIComponent(name) + '&cls=' + encodeURIComponent(cls) + '&t=' + Date.now();
+    return fetch(u, { redirect: 'follow' }).then(function (r) { return r.json(); });
+  }
+
+  function applyCloud(d) {
+    let a = d.answers, g = d.guardian;
+    if (typeof a === 'string') { try { a = JSON.parse(a); } catch (e) { a = null; } }
+    if (typeof g === 'string') { try { g = JSON.parse(g); } catch (e) { g = null; } }
+    if (a && typeof a === 'object') st.a = a;
+    if (g && typeof g === 'object') st.g = g;
+    const m = String(d.progress || '').match(/^(\d+)/);
+    st.i = m ? Math.min(parseInt(m[1], 10), QS.length - 1) : firstUnanswered();
   }
 
   /* ---------------- Arabic polishing ---------------- */
@@ -102,11 +162,38 @@
       st.name = $('inName').value.trim();
       st.cls = $('inClass').value;
       if (!st.name) return;
-      st.i = firstUnanswered();
-      save();
-      openQuiz();
+      const btn = e.target.querySelector('button[type="submit"]');
+      const label = btn ? btn.textContent : '';
+      if (btn) { btn.disabled = true; btn.textContent = 'جارٍ التحقق من تقدّمك…'; }
+      const done = function (restored) {
+        if (btn) { btn.disabled = false; btn.textContent = label; }
+        save();
+        openQuiz();
+        if (restored) badge('تم استرجاع تقدّمك من السحابة ✓', true);
+        else cloudPush();
+      };
+      cloudPull(st.name, st.cls).then(function (d) {
+        if (d && d.found) { applyCloud(d); done(true); }
+        else { st.i = firstUnanswered(); done(false); }
+      }).catch(function () {
+        st.i = st.i || firstUnanswered();
+        done(false);
+        badge('تعذّر الوصول للسحابة — سنحفظ على هذا الجهاز', false);
+      });
     });
-    $('btnResume').addEventListener('click', () => { st.i = Math.min(st.i || 0, QS.length - 1); openQuiz(); });
+    $('btnResume').addEventListener('click', () => {
+      st.i = Math.min(st.i || 0, QS.length - 1);
+      openQuiz();
+      if (!demo && st.name) {
+        cloudPull(st.name, st.cls).then(function (d) {
+          if (d && d.found) {
+            applyCloud(d);
+            renderQ();
+            badge('تم استرجاع تقدّمك من السحابة ✓', true);
+          }
+        }).catch(function () {});
+      }
+    });
     $('btnFresh').addEventListener('click', () => {
       if (!confirm('سيُحذف الكتيب المحفوظ على هذا الجهاز. متابعة؟')) return;
       st = { name: '', cls: '', a: {}, g: {}, i: 0 };
@@ -437,6 +524,8 @@
       document.querySelectorAll('.page').forEach((pg) => pg.querySelectorAll('.ans').forEach((a) => fit(a, pg)));
       window.print();
     });
+    window.addEventListener('pagehide', () => { if (!demo && st.name) cloudPush(); });
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden' && !demo && st.name) cloudPush(); });
     window.addEventListener('resize', () => {
       document.querySelectorAll('.page').forEach((pg) => pg.querySelectorAll('.ans').forEach((a) => fit(a, pg)));
     });
