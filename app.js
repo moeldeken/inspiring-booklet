@@ -1,0 +1,376 @@
+/* كتيب الملهم التربوي — منصّة الطالب */
+(function () {
+  'use strict';
+  const BOOK = window.BOOK;
+  const QS = BOOK.questions;
+  const KEY = 'booklet.v1';
+  const $ = (id) => document.getElementById(id);
+
+  let st = { name: '', cls: '', a: {}, i: 0 };
+  const demo = new URLSearchParams(location.search).has('demo');
+
+  /* ---------------- storage ---------------- */
+  function load() {
+    try {
+      const raw = localStorage.getItem(KEY);
+      if (raw) {
+        const d = JSON.parse(raw);
+        if (d && d.a) st = { name: d.name || '', cls: d.cls || '', a: d.a || {}, i: d.i || 0 };
+      }
+    } catch (e) { /* ignore */ }
+  }
+  function save() {
+    try { localStorage.setItem(KEY, JSON.stringify({ name: st.name, cls: st.cls, a: st.a, i: st.i })); } catch (e) {}
+  }
+
+  /* ---------------- Arabic polishing ---------------- */
+  const FIX = [
+    [/\bانا\b/g, 'أنا'], [/\bانني\b/g, 'أنني'], [/\bانى\b/g, 'أنّي'], [/\bانت\b/g, 'أنت'],
+    [/\bهاذا\b/g, 'هذا'], [/\bهاذه\b/g, 'هذه'], [/\bلاكن\b/g, 'لكن'], [/\bالذى\b/g, 'الذي'],
+    [/\bعلى\s+ال\b/g, 'على ال'], [/\bاكثر\b/g, 'أكثر'], [/\bاحب\b/g, 'أحب'], [/\bاريد\b/g, 'أريد'],
+    [/\bاستطيع\b/g, 'أستطيع'], [/\bاجيد\b/g, 'أجيد'], [/\bافضل\b/g, 'أفضل'], [/\bاهم\b/g, 'أهم'],
+    [/\bاول\b/g, 'أول'], [/\bاحيانا\b/g, 'أحيانًا'], [/\bايضا\b/g, 'أيضًا'], [/\bالان\b/g, 'الآن'],
+    [/\bممكن\s+ان\b/g, 'ممكن أن'], [/\bان\s+ا\b/g, 'أن أ'], [/\bانشاء\s+الله\b/g, 'إن شاء الله'],
+    [/\bإن\s+شاء\s+الله\b/g, 'إن شاء الله'], [/\s+([،.!؟])/g, '$1'], [/([،.!؟])\1+/g, '$1'],
+    [/\s{2,}/g, ' '], [/ـ{2,}/g, '']
+  ];
+
+  function tidy(t) {
+    t = String(t || '').replace(/[\u0640]/g, '').replace(/[ \t]+/g, ' ').trim();
+    FIX.forEach(([re, to]) => { t = t.replace(re, to); });
+    t = t.replace(/\s*[\n\r]+\s*/g, '\n').trim();
+    return t;
+  }
+
+  function sentence(t) {
+    t = tidy(t);
+    if (!t) return '';
+    t = t.replace(/[.،,;؛\s]+$/g, '');
+    if (!/[.!؟…]$/.test(t)) t += '.';
+    return t;
+  }
+
+  function hasStem(text, starter) {
+    if (!starter) return false;
+    const head = tidy(starter).replace(/[.،]+$/, '').split(' ')[0];
+    return head.length > 1 && tidy(text).startsWith(head);
+  }
+
+  function polish(q, raw) {
+    const t = tidy(raw);
+    if (!t) return '';
+    if (q.k === 'list') {
+      const items = t.split(/\n|،|;|؛|\u060c/).map((x) => tidy(x).replace(/^[-•*\d.\s]+/, '')).filter(Boolean);
+      return items.map((x) => sentence(x)).join('\n');
+    }
+    if (q.s && !hasStem(t, q.s)) {
+      const stem = tidy(q.s);
+      const body = t.replace(/[.،]+$/, '');
+      const glue = /[بلـ]$/.test(stem) && /ـ$/.test(stem) ? '' : ' ';
+      return sentence(stem + glue + body);
+    }
+    return sentence(t);
+  }
+
+  /* ---------------- navigation ---------------- */
+  function show(id) {
+    ['scr-welcome', 'scr-quiz', 'scr-review', 'scr-book'].forEach((s) => { $(s).hidden = (s !== id); });
+    $('btnBook').hidden = !(id === 'scr-quiz' || id === 'scr-review');
+    window.scrollTo({ top: 0, behavior: 'instant' in window ? 'instant' : 'auto' });
+  }
+
+  const answered = (q) => !!(st.a[q.id] && st.a[q.id].txt);
+  const required = QS.filter((q) => q.req);
+  const doneCount = () => required.filter(answered).length;
+
+  /* ---------------- welcome ---------------- */
+  function initWelcome() {
+    load();
+    if (st.name) {
+      $('resume').hidden = false;
+      $('resumeName').textContent = ' باسم ' + st.name;
+      $('inName').value = st.name;
+      $('inClass').value = st.cls || 'الرابع أ';
+    }
+    $('formStart').addEventListener('submit', (e) => {
+      e.preventDefault();
+      st.name = $('inName').value.trim();
+      st.cls = $('inClass').value;
+      if (!st.name) return;
+      st.i = firstUnanswered();
+      save();
+      openQuiz();
+    });
+    $('btnResume').addEventListener('click', () => { st.i = Math.min(st.i || 0, QS.length - 1); openQuiz(); });
+    $('btnFresh').addEventListener('click', () => {
+      if (!confirm('سيُحذف الكتيب المحفوظ على هذا الجهاز. متابعة؟')) return;
+      st = { name: '', cls: '', a: {}, i: 0 };
+      localStorage.removeItem(KEY);
+      $('resume').hidden = true;
+      $('inName').focus();
+    });
+  }
+
+  function firstUnanswered() {
+    const k = QS.findIndex((q) => q.req && !answered(q));
+    return k < 0 ? QS.length - 1 : k;
+  }
+
+  /* ---------------- quiz ---------------- */
+  let rec = null;
+
+  function openQuiz() {
+    show('scr-quiz');
+    renderQ();
+  }
+
+  function renderQ() {
+    const q = QS[st.i];
+    const sec = BOOK.sections.find((s) => s.id === q.sec);
+    $('secName').textContent = sec ? sec.title : '';
+    $('pgChip').textContent = 'صفحة ' + q.p;
+    $('qText').textContent = q.q;
+    $('qHint').textContent = q.h || '';
+    $('qHint').hidden = !q.h;
+    const val = st.a[q.id] ? (st.a[q.id].raw || st.a[q.id].txt) : '';
+    $('inAns').value = val;
+    $('qCount').textContent = 'السؤال ' + (st.i + 1) + ' من ' + QS.length + ' · أجبت ' + doneCount() + ' من ' + required.length;
+    const pct = Math.round((doneCount() / required.length) * 100);
+    $('bar').style.width = pct + '%';
+    $('btnPrev').style.visibility = st.i === 0 ? 'hidden' : 'visible';
+    const last = st.i === QS.length - 1;
+    $('btnNext').textContent = last ? 'حفظ' : 'التالي';
+    $('btnFinish').hidden = !(doneCount() === required.length);
+    updatePreview();
+    stopMic();
+  }
+
+  function updatePreview() {
+    const q = QS[st.i];
+    const raw = $('inAns').value;
+    const out = polish(q, raw);
+    const box = $('preview');
+    if (!out) { box.hidden = true; return; }
+    box.hidden = false;
+    $('pvText').textContent = out;
+  }
+
+  function commitCurrent() {
+    const q = QS[st.i];
+    const raw = $('inAns').value.trim();
+    if (!raw) {
+      if (q.req) { $('inAns').focus(); return false; }
+      delete st.a[q.id];
+      save();
+      return true;
+    }
+    st.a[q.id] = { raw: raw, txt: polish(q, raw) };
+    save();
+    return true;
+  }
+
+  function go(d) {
+    if (d > 0 && !commitCurrent()) return;
+    if (d < 0) commitCurrent();
+    const n = st.i + d;
+    if (n < 0) return;
+    if (n >= QS.length) { openReview(); return; }
+    st.i = n; save(); renderQ();
+  }
+
+  /* ---------------- voice ---------------- */
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+
+  function stopMic() {
+    if (rec) { try { rec.stop(); } catch (e) {} rec = null; }
+    $('btnMic').classList.remove('on');
+    $('micState').hidden = true;
+  }
+
+  function toggleMic() {
+    if (!SR) {
+      $('micState').hidden = false;
+      $('micState').textContent = 'المتصفح لا يدعم الإدخال الصوتي. اكتب إجابتك، أو افتح الصفحة في Chrome.';
+      return;
+    }
+    if (rec) { stopMic(); return; }
+    rec = new SR();
+    rec.lang = 'ar-SA';
+    rec.continuous = true;
+    rec.interimResults = true;
+    const base = $('inAns').value ? $('inAns').value.trim() + ' ' : '';
+    let final = '';
+    rec.onresult = (e) => {
+      let interim = '';
+      for (let i = e.resultIndex; i < e.results.length; i++) {
+        const r = e.results[i];
+        if (r.isFinal) final += r[0].transcript + ' ';
+        else interim += r[0].transcript;
+      }
+      $('inAns').value = (base + final + interim).replace(/\s+/g, ' ').trim();
+      updatePreview();
+    };
+    rec.onerror = (e) => {
+      $('micState').hidden = false;
+      $('micState').textContent = e.error === 'not-allowed'
+        ? 'لم يُسمح باستخدام الميكروفون. اسمح به من إعدادات المتصفح ثم جرّب مرة أخرى.'
+        : 'تعذّر التقاط الصوت الآن. جرّب مرة أخرى أو اكتب إجابتك.';
+      stopMic();
+    };
+    rec.onend = () => { if (rec) { rec = null; $('btnMic').classList.remove('on'); } };
+    rec.start();
+    $('btnMic').classList.add('on');
+    $('micState').hidden = false;
+    $('micState').textContent = 'أتكلم… اضغط الميكروفون مرة أخرى للتوقف.';
+  }
+
+  /* ---------------- review ---------------- */
+  function openReview() {
+    show('scr-review');
+    const missing = required.filter((q) => !answered(q));
+    $('revLead').textContent = missing.length
+      ? 'باقي ' + missing.length + ' سؤالًا. الكتيب لا يكتمل إلا بكل الإجابات.'
+      : 'كل الإجابات جاهزة. راجعها ثم افتح كتيبك.';
+    const list = $('revList');
+    list.innerHTML = '';
+    QS.forEach((q, idx) => {
+      const a = st.a[q.id];
+      const div = document.createElement('div');
+      div.className = 'rev-item' + (!a && q.req ? ' rev-missing' : '');
+      const sec = BOOK.sections.find((s) => s.id === q.sec);
+      div.innerHTML = '<div class="rl"></div><div class="rv"></div><button>تعديل</button>';
+      div.querySelector('.rl').textContent = (sec ? sec.title + ' · ' : '') + 'صفحة ' + q.p + ' — ' + q.q;
+      div.querySelector('.rv').textContent = a ? a.txt : (q.req ? 'لم تُجب بعد' : 'اختياري — فارغ');
+      div.querySelector('button').addEventListener('click', () => { st.i = idx; save(); openQuiz(); });
+      list.appendChild(div);
+    });
+    $('btnOpenBook').disabled = missing.length > 0;
+    $('btnOpenBook').textContent = missing.length ? 'أكمل الإجابات أولًا' : 'افتح كتيبي';
+  }
+
+  /* ---------------- book ---------------- */
+  function openBook() {
+    show('scr-book');
+    $('bookName').textContent = st.name;
+    $('bookMeta').textContent = ' · ' + st.cls + ' · ' + doneCount() + ' من ' + required.length + ' إجابة';
+    const host = $('bookPages');
+    host.innerHTML = '';
+    const only = parseInt(new URLSearchParams(location.search).get('only') || '0', 10);
+    const maxPage = 40;
+    for (let p = 1; p <= maxPage; p++) {
+      if (only && p !== only) continue;
+      const items = QS.filter((q) => q.p === p && st.a[q.id] && st.a[q.id].txt);
+      const el = document.createElement('div');
+      el.className = 'page';
+      el.dataset.page = p;
+      const sheet = document.createElement('div');
+      sheet.className = 'sheet';
+      const img = document.createElement('img');
+      img.src = 'p' + String(p).padStart(2, '0') + '.jpg';
+      img.alt = 'صفحة ' + p;
+      sheet.appendChild(img);
+      el.appendChild(sheet);
+      items.forEach((q) => {
+        const r = q.r;
+        const span = document.createElement('div');
+        span.className = 'ans';
+        span.style.left = r[0] + '%';
+        span.style.top = r[1] + '%';
+        span.style.width = r[2] + '%';
+        span.style.height = r[3] + '%';
+        span.textContent = st.a[q.id].txt;
+        sheet.appendChild(span);
+      });
+      host.appendChild(el);
+    }
+    requestAnimationFrame(() => {
+      document.querySelectorAll('.page').forEach((pg) => {
+        pg.querySelectorAll('.ans').forEach((a) => fit(a, pg));
+      });
+    });
+  }
+
+  function fit(el, page) {
+    const pw = page.clientWidth || 700;
+    let fs = pw * 0.026;
+    const min = pw * 0.011;
+    el.style.fontSize = fs.toFixed(1) + 'px';
+    let guard = 40;
+    while (guard-- > 0 && (el.scrollHeight > el.clientHeight + 1 || el.scrollWidth > el.clientWidth + 1) && fs > min) {
+      fs *= 0.92;
+      el.style.fontSize = fs.toFixed(1) + 'px';
+    }
+  }
+
+  /* ---------------- demo ---------------- */
+  function fillDemo() {
+    const sample = {
+      bio0: 'محمد', bio1: 'عشر سنوات', bio2: 'الرابع أ', bio3: 'مدارس إتقان',
+      bio4: 'القراءة وكرة القدم', bio5: 'الضجيج', bio6: 'كبسة الدجاج', bio7: 'الأزرق',
+      bio8: 'سلمان', bio9: 'أصبح مهندسًا', bio10: 'أرسم جيدًا', bio11: 'أشاهد مباراة مع أصدقائي',
+      bio12: 'الظلام', self_1: 'سعيد ومتحمس', self_2: 'أشعر بالسعادة عندما ألعب مع أصدقائي',
+      self_3: 'يُزعجني عندما يرفع أحد صوته عليّ', self_4: 'أشعر بالخوف عندما أكون وحدي في البيت',
+      self_5: 'أغضب فأتوضأ وأجلس مع نفسي', self_6: 'سعيد\nهادئ\nقلق\nمتحمس',
+      self_7: 'أول يوم في المدرسة\nفوز فريقي في الدوري', self_8: 'تعلمت من خسارة المباراة أن أحاول مرة أخرى',
+      self_9: 'أقول لنفسي إنني أستطيع', self_10: 'أجتهد وأحب مساعدة غيري',
+      tr_1: 'أنجحت في الاختبار', tr_2: 'ساعدت أمي في البيت', tr_3: 'كسبت صديقًا جديدًا',
+      tr_4: 'قدمت عرضًا أمام صفي', tr_5: 'تجربة الطبخ', tr_6: 'البداية أصعب من الفكرة نفسها',
+      tr_7: 'سأشارك في المسابقة', tr_8: 'أرفع يدي في الحصة', tr_9: 'شهادة التفوق\nحفظ قصيدة',
+      tr_10: 'أحاول دائمًا ولا أستسلم', tr_11: 'لا بأس لو أخطأت، حاول مرة أخرى ولا تخجل.',
+      fl_1: 'عندما ساعدت صديقي في يومه الصعب', fl_2: 'إلى وقت أهدأ فيه وأقرأ',
+      fl_3: 'أحب أن أكون قريبًا من أصدقائي وأخاف من أن أتأخر عن النجاح',
+      fl_4: 'مرّ بي يوم صعب عندما فهمت أنني لم أنجح', fl_5: 'أهدأ عندما أقرأ أو أصلي',
+      fl_6: 'أريد أن يقول لي أحد إنك بخير',
+      ac_1: 'فريق الكرة المدرسي\nنشاط الرسم', ac_2: 'حملة تنظيف الصف', ac_3: 'المركز الأول في القراءة',
+      jr_1: 'تعلمت أن أسأل عن الأشياء التي لا أعرفها\nتعلمت أن أهدأ قبل أن أغضب',
+      jr_2: 'ألهمتني الصبر والهدوء', jr_3: 'أكثر شيء أحببته هو لقاء الملهم كل أسبوع',
+      tl_1: 'الرسم', tl_2: 'الرسم\nالقصص المصورة', tl_3: 'أبدأ بالتجربة ثم أتطور بالممارسة',
+      tl_4: 'بدأت بالرسم على الدفاتر ثم صرت أشارك في المعرض المدرسي',
+      tl_5: 'أول رسمة عرضتها أمام الجميع', tl_6: 'أتعلم كل أسبوع شيئًا جديدًا',
+      tl_7: 'أتمنى أن أصبح رسامًا',
+      ch_1: 'التركيز في الحصص', ch_2: 'نعم، أكملت واجباتي كل أسبوع', ch_3: 'القراءة كل يوم',
+      ch_4: 'أحاول، وأكتب كل مساء', ch_2b: 'تعلمت أن أرتب وقتي', ch_4b: 'تعلمت أن أقرأ قليلًا كل يوم', ch_5: 'تحسين خطي', ch_6: 'سأعرف أنني نجحت عندما أقرأ صفحة بلا توقف',
+      va_1: 'الصدق', va_2: 'الاجتهاد', va_3: 'الاحترام', va_4: 'في موقف اعترفت فيه بخطئي',
+      va_5: 'أصدق في القول وأحترم معلمي وأساعد من يحتاج',
+      va_6: 'أساعد زميلي\nأحافظ على نظافة الصف', va_7: 'أساعد أمي\nأحترم أخي الكبير'
+    };
+    st.name = st.name || 'طالب تجريبي';
+    st.cls = st.cls || 'الرابع أ';
+    Object.keys(sample).forEach((k) => {
+      const q = QS.find((x) => x.id === k);
+      if (q) st.a[k] = { raw: sample[k], txt: polish(q, sample[k]) };
+    });
+    save();
+  }
+
+  /* ---------------- boot ---------------- */
+  function boot() {
+    initWelcome();
+    if (demo) {
+      fillDemo(); st.i = 0;
+      const usp = new URLSearchParams(location.search);
+      if (usp.has('book')) {
+        openBook();
+      } else openQuiz();
+    }
+    $('btnNext').addEventListener('click', () => go(1));
+    $('btnPrev').addEventListener('click', () => go(-1));
+    $('btnMic').addEventListener('click', toggleMic);
+    $('inAns').addEventListener('input', () => { updatePreview(); });
+    $('inAns').addEventListener('blur', () => { if (commitCurrent()) updatePreview(); });
+    $('btnFinish').addEventListener('click', () => { if (commitCurrent()) openReview(); });
+    $('btnBook').addEventListener('click', () => { commitCurrent(); openReview(); });
+    $('btnBackQuiz').addEventListener('click', openQuiz);
+    $('btnOpenBook').addEventListener('click', openBook);
+    $('btnEdit').addEventListener('click', () => { st.i = firstUnanswered(); openQuiz(); });
+    $('btnPrint').addEventListener('click', () => {
+      document.querySelectorAll('.page').forEach((pg) => pg.querySelectorAll('.ans').forEach((a) => fit(a, pg)));
+      window.print();
+    });
+    window.addEventListener('resize', () => {
+      document.querySelectorAll('.page').forEach((pg) => pg.querySelectorAll('.ans').forEach((a) => fit(a, pg)));
+    });
+  }
+
+  document.addEventListener('DOMContentLoaded', boot);
+})();
