@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>الملهم التربوي — أ. محمد الدقن | منصة الكتيب</title>
+<meta name="description" content="منصة الملهم التربوي — أ. محمد الدقن. عبّئ كتيبك خطوة بخطوة بالكتابة أو بالصوت.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Tajawal:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand">
+    <img class="logo" src="logo.png" alt="إتقان التربية">
+    <span class="brand-t"><b>الملهم التربوي</b><i>أ. محمد الدقن</i></span>
+  </div>
+  <button id="btnBook" class="ghost" hidden>كتيبي</button>
+</header>
+
+<main id="app">
+
+  <!-- welcome -->
+  <section id="scr-welcome" class="screen">
+    <div class="hero">
+      <p class="eyebrow">مبادرة الملهم التربوي · مدارس إتقان</p>
+      <h1>كتيبك الشخصي</h1>
+      <p class="lead">سنسألك أسئلة الكتيب واحدة واحدة. اكتب أو تكلّم، وسنرتّب إجابتك ونضعها في مكانها في الكتيب.</p>
+      <div class="hero-rule"></div>
+    </div>
+    <form id="formStart" class="card">
+      <label>اسمي
+        <input id="inName" name="name" type="text" autocomplete="name" placeholder="الاسم الأول واسم العائلة" required>
+      </label>
+      <label>صفي
+        <select id="inClass" name="cls">
+          <option>الرابع أ</option>
+        </select>
+      </label>
+      <button type="submit" class="primary">نبدأ</button>
+      <p class="fine">إجاباتك تُحفظ على جهازك أنت فقط. لا حساب ولا كلمة مرور، ولا نرفع بياناتك إلى أي مكان.</p>
+    </form>
+    <div id="resume" class="card soft" hidden>
+      <p>وجدنا كتيبًا محفوظًا على هذا الجهاز<span id="resumeName"></span>.</p>
+      <div class="row">
+        <button id="btnResume" class="primary">أكمل من حيث توقفت</button>
+        <button id="btnFresh" class="ghost">ابدأ كتيبًا جديدًا</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- quiz -->
+  <section id="scr-quiz" class="screen" hidden>
+    <div class="progress" aria-hidden="true"><span id="bar"></span></div>
+    <div class="meta"><span id="secName"></span><span id="pgChip" class="chip"></span></div>
+    <div class="card question">
+      <p id="qText" class="q"></p>
+      <p id="qHint" class="hint"></p>
+      <div class="field">
+        <textarea id="inAns" rows="4" placeholder="اكتب هنا…"></textarea>
+        <button id="btnMic" class="mic" type="button" title="أجب بالصوت">🎙️</button>
+      </div>
+      <p id="micState" class="fine" hidden></p>
+      <div id="preview" class="preview" hidden>
+        <span class="pv-label">ستُكتب في الكتيب</span>
+        <p id="pvText"></p>
+      </div>
+      <div class="row">
+        <button id="btnPrev" class="ghost">السابق</button>
+        <button id="btnNext" class="primary">التالي</button>
+      </div>
+      <p id="qCount" class="fine"></p>
+    </div>
+    <button id="btnFinish" class="linkish" hidden>أرى كتيبي الآن ←</button>
+  </section>
+
+  <!-- review -->
+  <section id="scr-review" class="screen" hidden>
+    <h2>مراجعة قبل الكتيب</h2>
+    <p class="lead" id="revLead"></p>
+    <div id="revList" class="rev"></div>
+    <div class="card soft" id="guardianCard">
+      <p style="margin:0 0 8px;font-weight:600;color:var(--purple-d)">رسالة ولي الأمر</p>
+      <p class="fine" style="margin:0 0 10px">صفحة ولي الأمر تُكتب بصوته: الموافقة، اسمه، ورسالته إلى الملهم.</p>
+      <button id="btnGuardian" class="ghost" type="button">افتح مساحة ولي الأمر</button>
+    </div>
+    <div class="row sticky">
+      <button id="btnBackQuiz" class="ghost">رجوع</button>
+      <button id="btnOpenBook" class="primary">افتح كتيبي</button>
+    </div>
+  </section>
+
+  <!-- guardian -->
+  <section id="scr-guardian" class="screen" hidden>
+    <div class="hero">
+      <p class="eyebrow">رسالة ولي الأمر</p>
+      <h1>مساحة ولي الأمر</h1>
+      <p class="lead">تكتب هذه الصفحة بصوت ولي الأمر. اضغط الميكروفون واتركه يتكلم، أو اكتب مكانه.</p>
+      <div class="hero-rule"></div>
+    </div>
+    <div class="card">
+      <p class="q">هل توافق على مشاركة ابنك/ابنتك في مبادرة الملهم التربوي؟</p>
+      <div class="row" style="margin:10px 0 16px">
+        <button id="gYes" class="ghost" type="button">أوافق</button>
+        <button id="gNo" class="ghost" type="button">أوافق مع ملاحظة</button>
+      </div>
+      <label>اسم ولي الأمر
+        <input id="gName" type="text" placeholder="الاسم الكامل">
+      </label>
+      <p class="q" style="margin-top:18px">رسالتك إلى الملهم التربوي</p>
+      <p class="hint">تطلعاتك وآمالك لابنك/ابنتك هذا العام، وما تود أن يصل للمعلم.</p>
+      <div class="field">
+        <textarea id="gMsg" rows="6" placeholder="اكتب هنا…"></textarea>
+        <button id="gMic" class="mic" type="button" title="تكلّم">🎙️</button>
+      </div>
+      <p id="gMicState" class="fine" hidden></p>
+      <div id="gPreview" class="preview" hidden><span class="pv-label">ستُكتب في الكتيب</span><p id="gPv"></p></div>
+      <div class="row" style="margin-top:14px">
+        <button id="gSave" class="primary">حفظ رسالة ولي الأمر</button>
+        <button id="gBack" class="ghost">رجوع</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- book -->
+  <section id="scr-book" class="screen wide" hidden>
+    <div class="bookbar">
+      <div>
+        <strong id="bookName"></strong>
+        <span id="bookMeta" class="fine"></span>
+      </div>
+      <div class="row">
+        <button id="btnPrint" class="primary">طباعة / حفظ PDF</button>
+        <button id="btnEdit" class="ghost">تعديل الإجابات</button>
+      </div>
+    </div>
+    <div id="bookPages"></div>
+  </section>
+
+</main>
+
+<script src="data.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
