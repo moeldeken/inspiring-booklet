@@ -330,7 +330,10 @@
       const div = document.createElement('div');
       div.className = 'rev-item' + (!a && q.req ? ' rev-missing' : '');
       const sec = BOOK.sections.find((s) => s.id === q.sec);
-      div.innerHTML = '<div class="rl"></div><div class="rv"></div><button>تعديل</button>';
+      const rl = document.createElement('div'); rl.className = 'rl';
+      const rv = document.createElement('div'); rv.className = 'rv';
+      const bt = document.createElement('button'); bt.type = 'button'; bt.textContent = 'تعديل';
+      div.appendChild(rl); div.appendChild(rv); div.appendChild(bt);
       div.querySelector('.rl').textContent = (sec ? sec.title + ' · ' : '') + 'صفحة ' + q.p + ' — ' + q.q;
       div.querySelector('.rv').textContent = a ? a.txt : (q.req ? 'لم تُجب بعد' : 'اختياري — فارغ');
       div.querySelector('button').addEventListener('click', () => { st.i = idx; save(); openQuiz(); });
