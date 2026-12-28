@@ -159,9 +159,11 @@
     }
     $('formStart').addEventListener('submit', (e) => {
       e.preventDefault();
+      const prevName = st.name, prevCls = st.cls;
       st.name = $('inName').value.trim();
       st.cls = $('inClass').value;
       if (!st.name) return;
+      if (prevName !== st.name || prevCls !== st.cls) { st.a = {}; st.g = {}; st.i = 0; try { localStorage.removeItem(KEY); } catch (e) {} }
       const btn = e.target.querySelector('button[type="submit"]');
       const label = btn ? btn.textContent : '';
       if (btn) { btn.disabled = true; btn.textContent = 'جارٍ التحقق من تقدّمك…'; }
