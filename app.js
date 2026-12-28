@@ -128,11 +128,16 @@
       const items = t.split(/\n|،|;|؛|\u060c/).map((x) => tidy(x).replace(/^[-•*\d.\s]+/, '')).filter(Boolean);
       return items.map((x) => sentence(x)).join('\n');
     }
-    if (q.s && !hasStem(t, q.s)) {
+    if (q.s) {
       const stem = tidy(q.s);
-      const body = t.replace(/[.،]+$/, '');
-      const glue = /[بلـ]$/.test(stem) && /ـ$/.test(stem) ? '' : ' ';
-      return sentence(stem + glue + body);
+      const label = tidy(q.q || '').replace(/[\s.،:؟!]+$/, '');
+      let prefix = stem;
+      if (label && stem.indexOf(label) === 0) prefix = stem.slice(label.length);
+      prefix = prefix.replace(/^[\s:،]+/, '').replace(/[\s.،:؟!]+$/, '');
+      if (prefix && !hasStem(t, prefix)) {
+        const glue = /ـ$/.test(prefix) || /^ـ/.test(t) ? '' : ' ';
+        return sentence(prefix + glue + t.replace(/[.،]+$/, ''));
+      }
     }
     return sentence(t);
   }
@@ -371,7 +376,7 @@
       items.forEach((q) => {
         const r = q.r;
         const span = document.createElement('div');
-        span.className = 'ans';
+        span.className = 'ans' + (r[3] <= 5 ? ' line' : '');
         span.style.left = r[0] + '%';
         span.style.top = r[1] + '%';
         span.style.width = r[2] + '%';
