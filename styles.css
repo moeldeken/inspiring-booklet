@@ -82,3 +82,26 @@ textarea{padding-left:58px}
   .page:last-child{page-break-after:auto; break-after:auto}
   @page{size:A4; margin:0}
 }
+
+/* ---- branding & premium polish ---- */
+.top{background:linear-gradient(180deg,rgba(255,255,255,.96),rgba(255,255,255,.86)); border-bottom:1px solid #EADFE9; box-shadow:0 1px 0 rgba(91,58,122,.05)}
+.brand{gap:10px}
+.logo{height:32px; width:auto; border-radius:7px; display:block}
+.brand-t{display:flex; flex-direction:column; line-height:1.15}
+.brand-t b{font-size:14px; font-weight:700; color:var(--purple-d)}
+.brand-t i{font-size:11px; font-style:normal; color:var(--ink2)}
+.hero{position:relative; padding:6px 0 2px}
+.eyebrow{display:inline-block; margin:0 0 10px; padding:5px 12px; border-radius:999px;
+  background:linear-gradient(90deg,#F6EFE0,#F1E6F3); color:#7A5B12; font-size:12px; font-weight:600}
+.hero h1{font-size:30px}
+.hero-rule{width:64px; height:3px; border-radius:99px; background:linear-gradient(90deg,var(--gold),var(--purple)); margin:6px 0 16px}
+.card{border:1px solid #F0E9EF}
+.primary{background:linear-gradient(180deg,#67458a,#523269); box-shadow:0 6px 16px rgba(82,50,105,.22)}
+.primary:hover{background:linear-gradient(180deg,#5c3d7c,#46295c)}
+.chip{background:linear-gradient(90deg,#F3E9F7,#FBF4E4); border:1px solid #EEE2F1}
+.q{font-size:22px}
+.progress{height:9px; box-shadow:inset 0 1px 2px rgba(91,58,122,.10)}
+.preview{background:linear-gradient(180deg,#FDF9EF,#FBF6EA)}
+.bookbar strong{font-size:19px}
+.page{outline:1px solid #EFE7EC}
+@media print{ .hero-rule{display:none} }
